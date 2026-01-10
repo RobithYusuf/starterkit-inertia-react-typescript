@@ -37,8 +37,8 @@ Starterkit Laravel 12 dengan Inertia.js dan React TypeScript. Dilengkapi dengan 
 ### 1. Clone Repository
 
 ```bash
-git clone https://github.com/RobithYusuf/react-starterkit.git
-cd react-starterkit
+git clone https://github.com/RobithYusuf/starterkit-inertia-react-typescript.git
+cd starterkit-inertia-react-typescript
 ```
 
 ### 2. Install Dependencies
@@ -117,17 +117,6 @@ Buka browser: `http://localhost:8000`
 └── routes/
     └── web.php
 ```
-
-## 📸 Screenshots
-
-### Dashboard
-![Dashboard](screenshots/dashboard.png)
-
-### User Management
-![Users](screenshots/users.png)
-
-### Dark Mode
-![Dark Mode](screenshots/dark-mode.png)
 
 ## 🔧 Customization
 
