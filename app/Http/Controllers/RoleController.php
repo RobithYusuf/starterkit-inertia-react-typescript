@@ -2,80 +2,122 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
+use App\Enums\RoleName;
+use App\Http\Requests\Roles\SaveRoleRequest;
+use App\Http\Requests\SearchRequest;
+use App\Models\User;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Routing\Attributes\Controllers\Authorize;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
+use Inertia\Response;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 class RoleController extends Controller
 {
-    public function index(Request $request)
+    #[Authorize('viewAny', Role::class)]
+    public function index(SearchRequest $request, #[CurrentUser] User $actor): Response
     {
-        $search = $request->input('search');
+        $filters = $request->filters();
 
-        $roles = Role::with('permissions')
+        $roles = Role::query()
+            ->with('permissions')
             ->withCount('users')
-            ->when($search, fn($q) => $q->where('name', 'like', "%{$search}%"))
-            ->get();
+            ->when($filters['search'], fn (Builder $query, string $search) => $query->whereLike('name', "%{$search}%"))
+            ->orderBy('name')
+            ->paginate(10)
+            ->withQueryString()
+            ->through(fn (Role $role): array => [
+                ...$role->only(['id', 'name', 'users_count']),
+                'permissions' => $role->permissions->pluck('name')->sort()->values(),
+                'can' => [
+                    'update' => $actor->can('update', $role),
+                    'delete' => $actor->can('delete', $role),
+                ],
+            ]);
 
         return Inertia::render('roles/index', [
             'roles' => $roles,
-            'filters' => ['search' => $search],
+            'filters' => $filters,
         ]);
     }
 
-    public function create()
+    #[Authorize('create', Role::class)]
+    public function create(#[CurrentUser] User $actor): Response
     {
         return Inertia::render('roles/create', [
-            'permissions' => Permission::all(['id', 'name']),
+            'permissions' => $this->grantablePermissions($actor),
         ]);
     }
 
-    public function store(Request $request)
+    #[Authorize('create', Role::class)]
+    public function store(SaveRoleRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', 'unique:roles'],
-            'permissions' => ['array'],
-        ]);
+        DB::transaction(function () use ($request): void {
+            $role = Role::create(['name' => $request->validated('name')]);
+            $role->syncPermissions($request->validated('permissions', []));
+        });
 
-        $role = Role::create(['name' => $validated['name']]);
-        
-        if (!empty($validated['permissions'])) {
-            $role->syncPermissions($validated['permissions']);
-        }
+        $this->toast('Role created.');
 
-        return redirect()->route('roles.index')->with('success', 'Role created successfully.');
+        return to_route('roles.index');
     }
 
-    public function edit(Role $role)
+    #[Authorize('update', 'role')]
+    public function edit(Role $role, #[CurrentUser] User $actor): Response
     {
         return Inertia::render('roles/edit', [
-            'role' => $role->load('permissions'),
-            'permissions' => Permission::all(['id', 'name']),
+            'role' => [
+                ...$role->only(['id', 'name']),
+                'permissions' => $role->permissions->pluck('name'),
+                'is_system' => RoleName::tryFrom($role->name) !== null,
+            ],
+            'permissions' => $this->grantablePermissions($actor),
         ]);
     }
 
-    public function update(Request $request, Role $role)
+    #[Authorize('update', 'role')]
+    public function update(SaveRoleRequest $request, Role $role): RedirectResponse
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', 'unique:roles,name,' . $role->id],
-            'permissions' => ['array'],
-        ]);
+        DB::transaction(function () use ($request, $role): void {
+            $role->update(['name' => $request->validated('name')]);
+            $role->syncPermissions($request->validated('permissions', []));
+        });
 
-        $role->update(['name' => $validated['name']]);
-        $role->syncPermissions($validated['permissions'] ?? []);
+        $this->toast('Role updated.');
 
-        return redirect()->route('roles.index')->with('success', 'Role updated successfully.');
+        return to_route('roles.index');
     }
 
-    public function destroy(Role $role)
+    #[Authorize('delete', 'role')]
+    public function destroy(Role $role): RedirectResponse
     {
-        if ($role->users()->count() > 0) {
-            return back()->with('error', 'Cannot delete role with assigned users.');
+        if ($role->users()->exists()) {
+            $this->toast('This role is still assigned to users.', 'error');
+
+            return back();
         }
 
         $role->delete();
 
-        return redirect()->route('roles.index')->with('success', 'Role deleted successfully.');
+        $this->toast('Role deleted.');
+
+        return to_route('roles.index');
+    }
+
+    /**
+     * @return Collection<int, string>
+     */
+    private function grantablePermissions(User $actor): Collection
+    {
+        return Permission::query()
+            ->orderBy('name')
+            ->pluck('name')
+            ->filter(fn (string $name): bool => $actor->holdsPermissions(collect([$name])))
+            ->values();
     }
 }

@@ -2,119 +2,143 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Users\StoreUserRequest;
+use App\Http\Requests\Users\UpdateUserRequest;
+use App\Http\Requests\Users\UserIndexRequest;
 use App\Models\User;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\Rules;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Routing\Attributes\Controllers\Authorize;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
+use Inertia\Response;
 use Spatie\Permission\Models\Role;
 
 class UserController extends Controller
 {
-    public function index(Request $request)
+    #[Authorize('viewAny', User::class)]
+    public function index(UserIndexRequest $request, #[CurrentUser] User $actor): Response
     {
-        $users = User::with('roles')
-            ->when($request->search, fn($q) => $q->where('name', 'like', "%{$request->search}%")
-                ->orWhere('email', 'like', "%{$request->search}%"))
-            ->when($request->role, fn($q) => $q->whereHas('roles', fn($r) => $r->where('name', $request->role)))
-            ->when($request->date_from, fn($q) => $q->whereDate('created_at', '>=', $request->date_from))
-            ->when($request->date_to, fn($q) => $q->whereDate('created_at', '<=', $request->date_to))
+        $filters = $request->filters();
+
+        $users = User::query()
+            ->with(['permissions', 'roles.permissions'])
+            ->when($filters['search'], fn (Builder $query, string $search) => $query->where(
+                fn (Builder $query) => $query
+                    ->whereLike('name', "%{$search}%")
+                    ->orWhereLike('email', "%{$search}%"),
+            ))
+            ->when($filters['role'], fn (Builder $query, string $role) => $query->whereRelation('roles', 'name', $role))
+            ->when($filters['date_from'], fn (Builder $query, string $date) => $query->whereDate('created_at', '>=', $date))
+            ->when($filters['date_to'], fn (Builder $query, string $date) => $query->whereDate('created_at', '<=', $date))
             ->latest()
+            ->latest('id')
             ->paginate(10)
-            ->withQueryString();
+            ->withQueryString()
+            ->through(fn (User $user): array => [
+                ...$user->only(['id', 'name', 'email', 'avatar_url', 'created_at']),
+                'roles' => $user->roles->pluck('name'),
+                'can' => [
+                    'update' => $actor->can('update', $user),
+                    'delete' => $actor->can('delete', $user),
+                ],
+            ]);
 
         return Inertia::render('users/index', [
             'users' => $users,
-            'filters' => $request->only('search', 'role', 'date_from', 'date_to'),
-            'roles' => Role::all(['id', 'name']),
+            'filters' => $filters,
+            'roles' => Role::query()->orderBy('name')->pluck('name'),
         ]);
     }
 
-    public function create()
+    #[Authorize('create', User::class)]
+    public function create(#[CurrentUser] User $actor): Response
     {
         return Inertia::render('users/create', [
-            'roles' => Role::all(['id', 'name']),
+            'roles' => $this->grantableRoles($actor),
         ]);
     }
 
-    public function store(Request $request)
+    #[Authorize('create', User::class)]
+    public function store(StoreUserRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
-            'password' => ['required', 'confirmed', Rules\Password::defaults()],
-            'roles' => ['array'],
-        ]);
+        DB::transaction(function () use ($request): void {
+            $user = new User($request->safe(['name', 'email', 'password']));
 
-        $user = User::create([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'password' => Hash::make($validated['password']),
-        ]);
+            // Whoever creates the account vouches for the email address.
+            $user->forceFill(['email_verified_at' => now()])->save();
+            $user->syncRoles($request->validated('roles', []));
 
-        if (!empty($validated['roles'])) {
-            $user->syncRoles($validated['roles']);
-        }
+            if ($avatar = $request->file('avatar')) {
+                $user->updateAvatar($avatar);
+            }
+        });
 
-        return redirect()->route('users.index')->with('success', 'User created successfully.');
+        $this->toast('User created.');
+
+        return to_route('users.index');
     }
 
-    public function edit(User $user)
+    #[Authorize('update', 'user')]
+    public function edit(User $user, #[CurrentUser] User $actor): Response
     {
         return Inertia::render('users/edit', [
-            'user' => $user->load('roles'),
-            'roles' => Role::all(['id', 'name']),
+            'user' => [
+                ...$user->only(['id', 'name', 'email', 'avatar_url']),
+                'roles' => $user->roles->pluck('name'),
+            ],
+            'roles' => $this->grantableRoles($actor),
         ]);
     }
 
-    public function update(Request $request, User $user)
+    #[Authorize('update', 'user')]
+    public function update(UpdateUserRequest $request, User $user): RedirectResponse
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email,' . $user->id],
-            'password' => ['nullable', 'confirmed', Rules\Password::defaults()],
-            'roles' => ['array'],
-            'avatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,gif', 'max:2048'],
-            'remove_avatar' => ['nullable', 'boolean'],
-        ]);
+        DB::transaction(function () use ($request, $user): void {
+            $user->fill($request->safe(['name', 'email']));
 
-        $user->update([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-        ]);
-
-        if ($validated['password']) {
-            $user->update(['password' => Hash::make($validated['password'])]);
-        }
-
-        // Handle avatar removal
-        if ($request->boolean('remove_avatar')) {
-            if ($user->avatar) {
-                Storage::disk('public')->delete($user->avatar);
-                $user->update(['avatar' => null]);
+            if ($request->filled('password')) {
+                $user->password = $request->validated('password');
             }
-        } elseif ($request->hasFile('avatar')) {
-            if ($user->avatar) {
-                Storage::disk('public')->delete($user->avatar);
+
+            $user->save();
+            $user->syncRoles($request->validated('roles'));
+
+            if ($avatar = $request->file('avatar')) {
+                $user->updateAvatar($avatar);
+            } elseif ($request->boolean('remove_avatar')) {
+                $user->removeAvatar();
             }
-            $path = $request->file('avatar')->store('avatars', 'public');
-            $user->update(['avatar' => $path]);
-        }
+        });
 
-        $user->syncRoles($validated['roles'] ?? []);
+        $this->toast('User updated.');
 
-        return redirect()->route('users.index')->with('success', 'User updated successfully.');
+        return to_route('users.index');
     }
 
-    public function destroy(User $user)
+    #[Authorize('delete', 'user')]
+    public function destroy(User $user): RedirectResponse
     {
-        if ($user->id === auth()->id()) {
-            return back()->with('error', 'You cannot delete yourself.');
-        }
-
         $user->delete();
 
-        return redirect()->route('users.index')->with('success', 'User deleted successfully.');
+        $this->toast('User deleted.');
+
+        return to_route('users.index');
+    }
+
+    /**
+     * @return Collection<int, string>
+     */
+    private function grantableRoles(User $actor): Collection
+    {
+        return Role::query()
+            ->with('permissions')
+            ->orderBy('name')
+            ->get()
+            ->filter(fn (Role $role): bool => $actor->canGrantRole($role))
+            ->pluck('name')
+            ->values();
     }
 }

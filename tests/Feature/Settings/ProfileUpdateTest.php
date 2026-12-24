@@ -3,7 +3,11 @@
 namespace Tests\Feature\Settings;
 
 use App\Models\User;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ProfileUpdateTest extends TestCase
@@ -95,5 +99,46 @@ class ProfileUpdateTest extends TestCase
             ->assertRedirect(route('profile.edit'));
 
         $this->assertNotNull($user->fresh());
+    }
+
+    public function test_changing_the_email_sends_a_new_verification_link()
+    {
+        Notification::fake();
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->patch(route('profile.update'), [
+            'name' => $user->name,
+            'email' => 'New@Example.com',
+        ]);
+
+        $this->assertSame('new@example.com', $user->refresh()->email);
+        Notification::assertSentTo($user, VerifyEmail::class);
+    }
+
+    public function test_users_can_upload_and_remove_their_avatar()
+    {
+        Storage::fake('public');
+        $user = User::factory()->create();
+        $input = ['name' => $user->name, 'email' => $user->email];
+
+        $this->actingAs($user)
+            ->patch(route('profile.update'), [...$input, 'avatar' => UploadedFile::fake()->image('me.png')])
+            ->assertSessionHasNoErrors();
+        Storage::disk('public')->assertExists($user->refresh()->avatar);
+
+        $this->patch(route('profile.update'), [...$input, 'remove_avatar' => '1']);
+        $this->assertNull($user->refresh()->avatar);
+        Storage::disk('public')->assertDirectoryEmpty('avatars');
+    }
+
+    public function test_the_last_admin_cannot_delete_their_account()
+    {
+        $admin = $this->createAdmin();
+
+        $this->actingAs($admin)
+            ->delete(route('profile.destroy'), ['password' => 'password'])
+            ->assertSessionHasErrors('password');
+
+        $this->assertModelExists($admin);
     }
 }

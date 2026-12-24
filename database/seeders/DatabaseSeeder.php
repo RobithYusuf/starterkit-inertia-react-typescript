@@ -2,9 +2,9 @@
 
 namespace Database\Seeders;
 
+use App\Enums\RoleName;
 use App\Models\User;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
@@ -12,25 +12,27 @@ class DatabaseSeeder extends Seeder
     {
         $this->call(RolePermissionSeeder::class);
 
-        $admin = User::create([
-            'name' => 'Admin User',
-            'email' => 'admin@example.com',
-            'password' => Hash::make('password'),
-            'email_verified_at' => now(),
-        ]);
-        $admin->assignRole('admin');
+        // Demo accounts have a publicly known password: never create them in production.
+        if (! app()->isProduction()) {
+            $this->seedDemoUsers();
+        }
+    }
 
-        $user = User::create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-            'password' => Hash::make('password'),
-            'email_verified_at' => now(),
-        ]);
-        $user->assignRole('user');
+    private function seedDemoUsers(): void
+    {
+        $this->demoUser('Admin User', 'admin@example.com', RoleName::Admin);
+        $this->demoUser('Test User', 'test@example.com', RoleName::User);
 
-        // Create 20 additional users for pagination testing
-        User::factory(20)->create()->each(function ($user) {
-            $user->assignRole('user');
-        });
+        if (User::query()->count() <= 2) {
+            User::factory(20)->create()->each(fn (User $user) => $user->assignRole(RoleName::User));
+        }
+    }
+
+    private function demoUser(string $name, string $email, RoleName $role): void
+    {
+        $user = User::query()->firstWhere('email', $email)
+            ?? User::factory()->create(['name' => $name, 'email' => $email]);
+
+        $user->assignRole($role);
     }
 }

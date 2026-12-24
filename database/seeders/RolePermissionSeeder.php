@@ -2,37 +2,27 @@
 
 namespace Database\Seeders;
 
+use App\Enums\PermissionName;
+use App\Enums\RoleName;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
+/**
+ * Creates the roles and permissions the code relies on. Safe to run again after a deploy.
+ */
 class RolePermissionSeeder extends Seeder
 {
     public function run(): void
     {
-        $permissions = [
-            'view-users',
-            'create-users',
-            'edit-users',
-            'delete-users',
-            'view-roles',
-            'create-roles',
-            'edit-roles',
-            'delete-roles',
-            'view-permissions',
-            'create-permissions',
-            'edit-permissions',
-            'delete-permissions',
-        ];
-
-        foreach ($permissions as $permission) {
-            Permission::firstOrCreate(['name' => $permission]);
+        foreach (PermissionName::cases() as $permission) {
+            Permission::findOrCreate($permission->value);
         }
 
-        $adminRole = Role::firstOrCreate(['name' => 'admin']);
-        $adminRole->syncPermissions($permissions);
+        foreach (RoleName::cases() as $role) {
+            Role::findOrCreate($role->value);
+        }
 
-        $userRole = Role::firstOrCreate(['name' => 'user']);
-        $userRole->syncPermissions(['view-users']);
+        Role::findByName(RoleName::Admin->value)->syncPermissions(Permission::all());
     }
 }

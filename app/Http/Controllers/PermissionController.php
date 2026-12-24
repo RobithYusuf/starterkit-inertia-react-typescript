@@ -2,68 +2,99 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
+use App\Enums\RoleName;
+use App\Http\Requests\Permissions\SavePermissionRequest;
+use App\Http\Requests\SearchRequest;
+use App\Models\User;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Routing\Attributes\Controllers\Authorize;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
+use Inertia\Response;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 
 class PermissionController extends Controller
 {
-    public function index(Request $request)
+    #[Authorize('viewAny', Permission::class)]
+    public function index(SearchRequest $request, #[CurrentUser] User $actor): Response
     {
-        $search = $request->input('search');
+        $filters = $request->filters();
 
-        $permissions = Permission::withCount('roles')
-            ->when($search, fn($q) => $q->where('name', 'like', "%{$search}%"))
-            ->get();
+        $permissions = Permission::query()
+            ->withCount('roles')
+            ->when($filters['search'], fn (Builder $query, string $search) => $query->whereLike('name', "%{$search}%"))
+            ->orderBy('name')
+            ->paginate(15)
+            ->withQueryString()
+            ->through(fn (Permission $permission): array => [
+                ...$permission->only(['id', 'name', 'roles_count']),
+                'can' => [
+                    'update' => $actor->can('update', $permission),
+                    'delete' => $actor->can('delete', $permission),
+                ],
+            ]);
 
         return Inertia::render('permissions/index', [
             'permissions' => $permissions,
-            'filters' => ['search' => $search],
+            'filters' => $filters,
         ]);
     }
 
-    public function create()
+    #[Authorize('create', Permission::class)]
+    public function create(): Response
     {
         return Inertia::render('permissions/create');
     }
 
-    public function store(Request $request)
+    #[Authorize('create', Permission::class)]
+    public function store(SavePermissionRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', 'unique:permissions'],
-        ]);
+        DB::transaction(function () use ($request): void {
+            $permission = Permission::create(['name' => $request->validated('name')]);
 
-        Permission::create(['name' => $validated['name']]);
+            // The admin role always holds every permission.
+            Role::findOrCreate(RoleName::Admin->value)->givePermissionTo($permission);
+        });
 
-        return redirect()->route('permissions.index')->with('success', 'Permission created successfully.');
+        $this->toast('Permission created.');
+
+        return to_route('permissions.index');
     }
 
-    public function edit(Permission $permission)
+    #[Authorize('update', 'permission')]
+    public function edit(Permission $permission): Response
     {
         return Inertia::render('permissions/edit', [
-            'permission' => $permission,
+            'permission' => $permission->only(['id', 'name']),
         ]);
     }
 
-    public function update(Request $request, Permission $permission)
+    #[Authorize('update', 'permission')]
+    public function update(SavePermissionRequest $request, Permission $permission): RedirectResponse
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', 'unique:permissions,name,' . $permission->id],
-        ]);
+        $permission->update(['name' => $request->validated('name')]);
 
-        $permission->update(['name' => $validated['name']]);
+        $this->toast('Permission updated.');
 
-        return redirect()->route('permissions.index')->with('success', 'Permission updated successfully.');
+        return to_route('permissions.index');
     }
 
-    public function destroy(Permission $permission)
+    #[Authorize('delete', 'permission')]
+    public function destroy(Permission $permission): RedirectResponse
     {
-        if ($permission->roles()->count() > 0) {
-            return back()->with('error', 'Cannot delete permission assigned to roles.');
+        if ($permission->roles()->where('name', '!=', RoleName::Admin->value)->exists()) {
+            $this->toast('This permission is still assigned to roles.', 'error');
+
+            return back();
         }
 
         $permission->delete();
 
-        return redirect()->route('permissions.index')->with('success', 'Permission deleted successfully.');
+        $this->toast('Permission deleted.');
+
+        return to_route('permissions.index');
     }
 }
