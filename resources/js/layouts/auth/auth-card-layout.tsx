@@ -8,14 +8,13 @@ import {
 } from '@/components/ui/card';
 import { home } from '@/routes';
 import { Link } from '@inertiajs/react';
-import { type PropsWithChildren } from 'react';
+import type { PropsWithChildren } from 'react';
 
 export default function AuthCardLayout({
     children,
     title,
     description,
 }: PropsWithChildren<{
-    name?: string;
     title?: string;
     description?: string;
 }>) {
@@ -29,6 +28,7 @@ export default function AuthCardLayout({
                     <div className="flex h-9 w-9 items-center justify-center">
                         <AppLogoIcon className="size-9 fill-current text-black dark:text-white" />
                     </div>
+                    <span className="sr-only">Home</span>
                 </Link>
 
                 <div className="flex flex-col gap-6">

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 
 export type ResolvedAppearance = 'light' | 'dark';
 export type Appearance = ResolvedAppearance | 'system';
@@ -71,6 +71,19 @@ export function initializeTheme(): void {
     mediaQuery()?.addEventListener('change', handleSystemThemeChange);
 }
 
+const updateAppearance = (mode: Appearance): void => {
+    currentAppearance = mode;
+
+    // Store in localStorage for client-side persistence...
+    localStorage.setItem('appearance', mode);
+
+    // Store in cookie for SSR...
+    setCookie('appearance', mode);
+
+    applyTheme(mode);
+    notify();
+};
+
 export function useAppearance() {
     const appearance: Appearance = useSyncExternalStore(
         subscribe,
@@ -78,23 +91,12 @@ export function useAppearance() {
         () => 'system',
     );
 
-    const resolvedAppearance: ResolvedAppearance = useMemo(
-        () => (isDarkMode(appearance) ? 'dark' : 'light'),
-        [appearance],
+    // Read separately: it also changes when the system theme does.
+    const resolvedAppearance: ResolvedAppearance = useSyncExternalStore(
+        subscribe,
+        () => (isDarkMode(currentAppearance) ? 'dark' : 'light'),
+        () => 'light',
     );
-
-    const updateAppearance = useCallback((mode: Appearance): void => {
-        currentAppearance = mode;
-
-        // Store in localStorage for client-side persistence...
-        localStorage.setItem('appearance', mode);
-
-        // Store in cookie for SSR...
-        setCookie('appearance', mode);
-
-        applyTheme(mode);
-        notify();
-    }, []);
 
     return { appearance, resolvedAppearance, updateAppearance } as const;
 }

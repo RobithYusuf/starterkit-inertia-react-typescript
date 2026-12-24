@@ -7,37 +7,33 @@ import {
     InputOTPSlot,
 } from '@/components/ui/input-otp';
 import { OTP_MAX_LENGTH } from '@/hooks/use-two-factor-auth';
-import AuthLayout from '@/layouts/auth-layout';
 import { store } from '@/routes/two-factor/login';
-import { Form, Head } from '@inertiajs/react';
+import { Form, Head, setLayoutProps } from '@inertiajs/react';
 import { REGEXP_ONLY_DIGITS } from 'input-otp';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 
 export default function TwoFactorChallenge() {
     const [showRecoveryInput, setShowRecoveryInput] = useState<boolean>(false);
     const [code, setCode] = useState<string>('');
 
-    const authConfigContent = useMemo<{
-        title: string;
-        description: string;
-        toggleText: string;
-    }>(() => {
-        if (showRecoveryInput) {
-            return {
-                title: 'Recovery Code',
-                description:
-                    'Please confirm access to your account by entering one of your emergency recovery codes.',
-                toggleText: 'login using an authentication code',
-            };
-        }
+    const content = showRecoveryInput
+        ? {
+              title: 'Recovery code',
+              description:
+                  'Please confirm access to your account by entering one of your emergency recovery codes.',
+              toggleText: 'login using an authentication code',
+          }
+        : {
+              title: 'Authentication code',
+              description:
+                  'Enter the authentication code provided by your authenticator application.',
+              toggleText: 'login using a recovery code',
+          };
 
-        return {
-            title: 'Authentication Code',
-            description:
-                'Enter the authentication code provided by your authenticator application.',
-            toggleText: 'login using a recovery code',
-        };
-    }, [showRecoveryInput]);
+    setLayoutProps({
+        title: content.title,
+        description: content.description,
+    });
 
     const toggleRecoveryMode = (clearErrors: () => void): void => {
         setShowRecoveryInput(!showRecoveryInput);
@@ -46,11 +42,8 @@ export default function TwoFactorChallenge() {
     };
 
     return (
-        <AuthLayout
-            title={authConfigContent.title}
-            description={authConfigContent.description}
-        >
-            <Head title="Two-Factor Authentication" />
+        <>
+            <Head title="Two-factor authentication" />
 
             <div className="space-y-6">
                 <Form
@@ -67,7 +60,7 @@ export default function TwoFactorChallenge() {
                                         name="recovery_code"
                                         type="text"
                                         placeholder="Enter recovery code"
-                                        autoFocus={showRecoveryInput}
+                                        autoFocus
                                         required
                                     />
                                     <InputError
@@ -84,6 +77,7 @@ export default function TwoFactorChallenge() {
                                             onChange={(value) => setCode(value)}
                                             disabled={processing}
                                             pattern={REGEXP_ONLY_DIGITS}
+                                            autoFocus
                                         >
                                             <InputOTPGroup>
                                                 {Array.from(
@@ -119,13 +113,13 @@ export default function TwoFactorChallenge() {
                                         toggleRecoveryMode(clearErrors)
                                     }
                                 >
-                                    {authConfigContent.toggleText}
+                                    {content.toggleText}
                                 </button>
                             </div>
                         </>
                     )}
                 </Form>
             </div>
-        </AuthLayout>
+        </>
     );
 }

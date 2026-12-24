@@ -1,30 +1,37 @@
-import '../css/app.css';
-
+import { Toaster } from '@/components/ui/sonner';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { initializeTheme } from '@/hooks/use-appearance';
+import AppLayout from '@/layouts/app-layout';
+import AuthLayout from '@/layouts/auth-layout';
+import SettingsLayout from '@/layouts/settings/layout';
 import { createInertiaApp } from '@inertiajs/react';
-import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
-import { initializeAlertPosition } from './hooks/use-alert-position';
-import { initializeTheme } from './hooks/use-appearance';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
-createInertiaApp({
+void createInertiaApp({
+    pages: './pages',
     title: (title) => (title ? `${title} - ${appName}` : appName),
-    resolve: (name) =>
-        resolvePageComponent(
-            `./pages/${name}.tsx`,
-            import.meta.glob('./pages/**/*.tsx'),
-        ),
-    setup({ el, App, props }) {
-        const root = createRoot(el);
+    // The default layout of each page. A page passes props to it with `Page.layout = { ... }`.
+    layout: (name) => {
+        if (name === 'welcome' || name === 'error') {
+            return null;
+        }
 
-        root.render(
-            <StrictMode>
-                <App {...props} />
-            </StrictMode>,
-        );
+        if (name.startsWith('auth/')) {
+            return AuthLayout;
+        }
+
+        return name.startsWith('settings/')
+            ? [AppLayout, SettingsLayout]
+            : AppLayout;
     },
+    strictMode: true,
+    withApp: (app) => (
+        <TooltipProvider delayDuration={0}>
+            {app}
+            <Toaster />
+        </TooltipProvider>
+    ),
     progress: {
         color: '#4B5563',
     },
@@ -32,6 +39,3 @@ createInertiaApp({
 
 // This will set light / dark mode on load...
 initializeTheme();
-
-// Initialize alert position...
-initializeAlertPosition();

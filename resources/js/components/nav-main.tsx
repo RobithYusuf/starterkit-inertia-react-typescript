@@ -5,22 +5,22 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
-import { useActiveUrl } from '@/hooks/use-active-url';
-import { type NavItem } from '@/types';
+import { useCurrentUrl } from '@/hooks/use-current-url';
+import { useNavigation } from '@/hooks/use-navigation';
 import { Link } from '@inertiajs/react';
 
-export function NavMain({ items = [] }: { items: NavItem[] }) {
-    const { urlIsActive } = useActiveUrl();
+export function NavMain() {
+    const { isActive } = useCurrentUrl();
 
-    return (
-        <SidebarGroup className="px-2 py-0">
-            <SidebarGroupLabel>Platform</SidebarGroupLabel>
+    return useNavigation().map((group) => (
+        <SidebarGroup key={group.title}>
+            <SidebarGroupLabel>{group.title}</SidebarGroupLabel>
             <SidebarMenu>
-                {items.map((item) => (
+                {group.items.map((item) => (
                     <SidebarMenuItem key={item.title}>
                         <SidebarMenuButton
                             asChild
-                            isActive={urlIsActive(item.href)}
+                            isActive={isActive(item)}
                             tooltip={{ children: item.title }}
                         >
                             <Link href={item.href} prefetch>
@@ -32,5 +32,5 @@ export function NavMain({ items = [] }: { items: NavItem[] }) {
                 ))}
             </SidebarMenu>
         </SidebarGroup>
-    );
+    ));
 }

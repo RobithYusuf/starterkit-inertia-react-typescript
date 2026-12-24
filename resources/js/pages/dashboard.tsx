@@ -1,186 +1,277 @@
 import Heading from '@/components/heading';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import AppLayout from '@/layouts/app-layout';
+import {
+    Card,
+    CardContent,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+} from '@/components/ui/card';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
+import { UserAvatar } from '@/components/user-avatar';
+import { useAuth } from '@/hooks/use-auth';
+import { formatDate } from '@/lib/utils';
 import { dashboard } from '@/routes';
-import { type BreadcrumbItem, type User } from '@/types';
+import { index as permissionsIndex } from '@/routes/permissions';
+import { edit as editProfile } from '@/routes/profile';
+import { index as rolesIndex } from '@/routes/roles';
+import { index as usersIndex } from '@/routes/users';
+import type { User } from '@/types';
 import { Head, Link } from '@inertiajs/react';
 import { KeyRound, Shield, Users } from 'lucide-react';
-import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import {
+    Bar,
+    BarChart,
+    ResponsiveContainer,
+    Tooltip,
+    XAxis,
+    YAxis,
+} from 'recharts';
 
-interface DashboardProps {
+type ChartData = { name: string; users: number }[];
+
+/** Everything is null when the user may not open the matching page. */
+type Props = {
     stats: {
-        users: number;
-        roles: number;
-        permissions: number;
+        users: number | null;
+        roles: number | null;
+        permissions: number | null;
     };
-    recentUsers: User[];
-    usersByMonth: { name: string; users: number }[];
-    usersPerRole: { name: string; value: number }[];
-}
+    recentUsers: (User & { created_at: string })[] | null;
+    usersByMonth: ChartData | null;
+    usersPerRole: ChartData | null;
+};
 
-const breadcrumbs: BreadcrumbItem[] = [
-    {
-        title: 'Dashboard',
-        href: dashboard().url,
+const axis = {
+    fontSize: 12,
+    tickLine: false,
+    axisLine: false,
+    stroke: 'var(--muted-foreground)',
+} as const;
+
+const tooltip = {
+    cursor: { fill: 'var(--muted)' },
+    contentStyle: {
+        backgroundColor: 'var(--popover)',
+        borderColor: 'var(--border)',
+        borderRadius: 'var(--radius)',
+        color: 'var(--popover-foreground)',
     },
-];
+    itemStyle: { color: 'var(--popover-foreground)' },
+};
 
-const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'];
-
-export default function Dashboard({ stats, recentUsers, usersByMonth, usersPerRole }: DashboardProps) {
+function ChartCard({
+    title,
+    description,
+    children,
+}: {
+    title: string;
+    description: string;
+    children: React.ReactElement;
+}) {
     return (
-        <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Dashboard" />
-            <div className="px-4 py-6">
-                <Heading title="Dashboard" description="Overview of your system" />
-
-                <div className="space-y-6">
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                        <Card className="p-4">
-                            <CardContent className="flex items-center gap-3 p-0">
-                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-500/10">
-                                    <Users className="h-5 w-5 text-blue-500" />
-                                </div>
-                                <div className="flex-1">
-                                    <div className="text-2xl font-bold leading-none">{stats.users}</div>
-                                    <Link href="/users" className="text-muted-foreground hover:text-foreground text-xs transition-colors">
-                                        Total Users &rarr;
-                                    </Link>
-                                </div>
-                            </CardContent>
-                        </Card>
-                        <Card className="p-4">
-                            <CardContent className="flex items-center gap-3 p-0">
-                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10">
-                                    <Shield className="h-5 w-5 text-emerald-500" />
-                                </div>
-                                <div className="flex-1">
-                                    <div className="text-2xl font-bold leading-none">{stats.roles}</div>
-                                    <Link href="/roles" className="text-muted-foreground hover:text-foreground text-xs transition-colors">
-                                        Total Roles &rarr;
-                                    </Link>
-                                </div>
-                            </CardContent>
-                        </Card>
-                        <Card className="p-4">
-                            <CardContent className="flex items-center gap-3 p-0">
-                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-500/10">
-                                    <KeyRound className="h-5 w-5 text-amber-500" />
-                                </div>
-                                <div className="flex-1">
-                                    <div className="text-2xl font-bold leading-none">{stats.permissions}</div>
-                                    <Link href="/permissions" className="text-muted-foreground hover:text-foreground text-xs transition-colors">
-                                        Total Permissions &rarr;
-                                    </Link>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    </div>
-
-                    <div className="grid gap-4 lg:grid-cols-2">
-                        <Card>
-                            <CardHeader className="pb-2">
-                                <CardTitle className="text-base">User Registrations</CardTitle>
-                                <CardDescription>New users per month</CardDescription>
-                            </CardHeader>
-                            <CardContent>
-                                <div className="h-[200px]">
-                                    <ResponsiveContainer width="100%" height="100%">
-                                        <BarChart data={usersByMonth}>
-                                            <XAxis dataKey="name" fontSize={12} tickLine={false} axisLine={false} />
-                                            <YAxis fontSize={12} tickLine={false} axisLine={false} />
-                                            <Tooltip
-                                                contentStyle={{
-                                                    backgroundColor: 'hsl(var(--popover))',
-                                                    border: '1px solid hsl(var(--border))',
-                                                    borderRadius: '6px',
-                                                }}
-                                            />
-                                            <Bar dataKey="users" fill="#3b82f6" radius={[4, 4, 0, 0]} />
-                                        </BarChart>
-                                    </ResponsiveContainer>
-                                </div>
-                            </CardContent>
-                        </Card>
-
-                        <Card>
-                            <CardHeader className="pb-2">
-                                <CardTitle className="text-base">Users by Role</CardTitle>
-                                <CardDescription>Distribution of users across roles</CardDescription>
-                            </CardHeader>
-                            <CardContent>
-                                <div className="h-[200px]">
-                                    <ResponsiveContainer width="100%" height="100%">
-                                        <PieChart>
-                                            <Pie
-                                                data={usersPerRole}
-                                                cx="50%"
-                                                cy="50%"
-                                                innerRadius={50}
-                                                outerRadius={80}
-                                                paddingAngle={2}
-                                                dataKey="value"
-                                                label={({ name, value }) => `${name}: ${value}`}
-                                                labelLine={false}
-                                            >
-                                                {usersPerRole.map((_, index) => (
-                                                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                                                ))}
-                                            </Pie>
-                                            <Tooltip
-                                                contentStyle={{
-                                                    backgroundColor: 'hsl(var(--popover))',
-                                                    border: '1px solid hsl(var(--border))',
-                                                    borderRadius: '6px',
-                                                }}
-                                            />
-                                        </PieChart>
-                                    </ResponsiveContainer>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    </div>
-
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Recent Users</CardTitle>
-                            <CardDescription>Latest registered users in the system</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="rounded-lg border">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>Name</TableHead>
-                                            <TableHead>Email</TableHead>
-                                            <TableHead className="hidden sm:table-cell">Registered</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {recentUsers.map((user) => (
-                                            <TableRow key={user.id}>
-                                                <TableCell className="font-medium">{user.name}</TableCell>
-                                                <TableCell className="text-muted-foreground">{user.email}</TableCell>
-                                                <TableCell className="text-muted-foreground hidden sm:table-cell">
-                                                    {new Date(user.created_at).toLocaleDateString()}
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
-                                        {recentUsers.length === 0 && (
-                                            <TableRow>
-                                                <TableCell colSpan={3} className="h-24 text-center">
-                                                    <p className="text-muted-foreground">No users found</p>
-                                                </TableCell>
-                                            </TableRow>
-                                        )}
-                                    </TableBody>
-                                </Table>
-                            </div>
-                        </CardContent>
-                    </Card>
-                </div>
-            </div>
-        </AppLayout>
+        <Card>
+            <CardHeader>
+                <CardTitle>{title}</CardTitle>
+                <CardDescription>{description}</CardDescription>
+            </CardHeader>
+            <CardContent className="h-56">
+                <ResponsiveContainer width="100%" height="100%">
+                    {children}
+                </ResponsiveContainer>
+            </CardContent>
+        </Card>
     );
 }
+
+export default function Dashboard({
+    stats,
+    recentUsers,
+    usersByMonth,
+    usersPerRole,
+}: Props) {
+    const { user } = useAuth();
+
+    const cards = [
+        {
+            label: 'Users',
+            value: stats.users,
+            href: usersIndex(),
+            icon: Users,
+        },
+        {
+            label: 'Roles',
+            value: stats.roles,
+            href: rolesIndex(),
+            icon: Shield,
+        },
+        {
+            label: 'Permissions',
+            value: stats.permissions,
+            href: permissionsIndex(),
+            icon: KeyRound,
+        },
+    ].filter((card) => card.value !== null);
+
+    return (
+        <div className="px-4 py-6">
+            <Head title="Dashboard" />
+            <Heading
+                title={`Welcome, ${user?.name}`}
+                description="Overview of your application"
+            />
+
+            <div className="space-y-6">
+                {cards.length > 0 ? (
+                    <div className="grid gap-3 sm:grid-cols-3">
+                        {cards.map((card) => (
+                            <Link
+                                key={card.label}
+                                href={card.href}
+                                prefetch
+                                className="flex items-center gap-3 rounded-xl border bg-card p-4 shadow-sm transition-colors hover:bg-accent"
+                            >
+                                <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+                                    <card.icon className="size-5" />
+                                </div>
+                                <div>
+                                    <div className="text-2xl leading-none font-bold">
+                                        {card.value}
+                                    </div>
+                                    <div className="text-xs text-muted-foreground">
+                                        {card.label}
+                                    </div>
+                                </div>
+                            </Link>
+                        ))}
+                    </div>
+                ) : (
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>You are logged in</CardTitle>
+                            <CardDescription>
+                                This is the place for your own content. In the
+                                meantime, you can{' '}
+                                <Link
+                                    href={editProfile()}
+                                    className="text-foreground underline underline-offset-4"
+                                >
+                                    complete your profile
+                                </Link>
+                                .
+                            </CardDescription>
+                        </CardHeader>
+                    </Card>
+                )}
+
+                {(usersByMonth || usersPerRole) && (
+                    <div className="grid gap-4 lg:grid-cols-2">
+                        {usersByMonth && (
+                            <ChartCard
+                                title="Registrations"
+                                description="New users per month"
+                            >
+                                <BarChart data={usersByMonth}>
+                                    <XAxis dataKey="name" {...axis} />
+                                    <YAxis
+                                        allowDecimals={false}
+                                        width={32}
+                                        {...axis}
+                                    />
+                                    <Tooltip {...tooltip} />
+                                    <Bar
+                                        dataKey="users"
+                                        name="Users"
+                                        fill="var(--chart-1)"
+                                        radius={[4, 4, 0, 0]}
+                                        maxBarSize={48}
+                                    />
+                                </BarChart>
+                            </ChartCard>
+                        )}
+                        {usersPerRole && (
+                            <ChartCard
+                                title="Users by role"
+                                description="A user with several roles is counted in each"
+                            >
+                                <BarChart data={usersPerRole} layout="vertical">
+                                    <XAxis
+                                        type="number"
+                                        allowDecimals={false}
+                                        {...axis}
+                                    />
+                                    <YAxis
+                                        type="category"
+                                        dataKey="name"
+                                        width={96}
+                                        {...axis}
+                                    />
+                                    <Tooltip {...tooltip} />
+                                    <Bar
+                                        dataKey="users"
+                                        name="Users"
+                                        fill="var(--chart-2)"
+                                        radius={[0, 4, 4, 0]}
+                                        maxBarSize={32}
+                                    />
+                                </BarChart>
+                            </ChartCard>
+                        )}
+                    </div>
+                )}
+
+                {recentUsers && (
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Recent users</CardTitle>
+                            <CardDescription>
+                                The latest accounts
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>Name</TableHead>
+                                        <TableHead>Email</TableHead>
+                                        <TableHead className="hidden sm:table-cell">
+                                            Registered
+                                        </TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {recentUsers.map((recent) => (
+                                        <TableRow key={recent.id}>
+                                            <TableCell className="font-medium">
+                                                <div className="flex items-center gap-3">
+                                                    <UserAvatar user={recent} />
+                                                    {recent.name}
+                                                </div>
+                                            </TableCell>
+                                            <TableCell className="text-muted-foreground">
+                                                {recent.email}
+                                            </TableCell>
+                                            <TableCell className="hidden text-muted-foreground sm:table-cell">
+                                                {formatDate(recent.created_at)}
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </CardContent>
+                    </Card>
+                )}
+            </div>
+        </div>
+    );
+}
+
+Dashboard.layout = {
+    breadcrumbs: [{ title: 'Dashboard', href: dashboard() }],
+};
