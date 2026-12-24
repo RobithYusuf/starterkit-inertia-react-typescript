@@ -95,6 +95,7 @@ class PermissionController extends Controller
 
         $this->toast('Permission deleted.');
 
-        return to_route('permissions.index');
+        // Back to the list with its filters still applied.
+        return back(fallback: route('permissions.index'));
     }
 }

@@ -106,7 +106,8 @@ class RoleController extends Controller
 
         $this->toast('Role deleted.');
 
-        return to_route('roles.index');
+        // Back to the list with its filters still applied.
+        return back(fallback: route('roles.index'));
     }
 
     /**

@@ -44,7 +44,9 @@ class PermissionManagementTest extends TestCase
         $this->get(route('permissions.index', ['search' => 'posts']))
             ->assertInertia(fn (Assert $page) => $page->component('permissions/index')->has('permissions.data', 1));
 
-        $this->delete(route('permissions.destroy', $permission))->assertRedirect(route('permissions.index'));
+        $this->from(route('permissions.index'))
+            ->delete(route('permissions.destroy', $permission))
+            ->assertRedirect(route('permissions.index'));
         $this->assertModelMissing($permission);
     }
 

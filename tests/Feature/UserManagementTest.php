@@ -201,13 +201,13 @@ class UserManagementTest extends TestCase
         $input = ['name' => $user->name, 'email' => $user->email];
         $this->actingAs($this->createAdmin());
 
-        $this->put(route('users.update', $user), [...$input, 'avatar' => UploadedFile::fake()->image('a.png')])
+        $this->put(route('users.update', $user), [...$input, 'avatar' => $this->fakeImage('a.png')])
             ->assertSessionHasNoErrors();
         $first = $user->refresh()->avatar;
         Storage::disk('public')->assertExists($first);
         $this->assertStringEndsWith('/storage/'.$first, $user->avatar_url);
 
-        $this->put(route('users.update', $user), [...$input, 'avatar' => UploadedFile::fake()->image('b.png')]);
+        $this->put(route('users.update', $user), [...$input, 'avatar' => $this->fakeImage('b.png')]);
         $second = $user->refresh()->avatar;
         Storage::disk('public')->assertMissing($first)->assertExists($second);
 
@@ -227,7 +227,7 @@ class UserManagementTest extends TestCase
     {
         Storage::fake('public');
         $user = User::factory()->create();
-        $user->updateAvatar(UploadedFile::fake()->image('a.png'));
+        $user->updateAvatar($this->fakeImage('a.png'));
 
         $this->actingAs($this->createAdmin())
             ->delete(route('users.destroy', $user))
@@ -235,6 +235,16 @@ class UserManagementTest extends TestCase
 
         $this->assertModelMissing($user);
         Storage::disk('public')->assertDirectoryEmpty('avatars');
+    }
+
+    public function test_deleting_a_user_keeps_the_filters_of_the_list()
+    {
+        $filtered = route('users.index', ['search' => 'budi', 'role' => 'user']);
+
+        $this->actingAs($this->createAdmin())
+            ->from($filtered)
+            ->delete(route('users.destroy', User::factory()->create()))
+            ->assertRedirect($filtered);
     }
 
     public function test_users_cannot_delete_themselves_from_the_list()

@@ -42,7 +42,8 @@ function PageLink({
  * Page links for the result of Laravel's `paginate()`.
  */
 export function Pagination({ paginator }: { paginator: Paginated<unknown> }) {
-    if (paginator.last_page <= 1) {
+    // Past the last page (its only row was just deleted), the links lead back.
+    if (paginator.last_page <= 1 && paginator.current_page <= 1) {
         return null;
     }
 

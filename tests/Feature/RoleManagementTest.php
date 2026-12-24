@@ -45,7 +45,9 @@ class RoleManagementTest extends TestCase
         $this->get(route('roles.index', ['search' => 'writ']))
             ->assertInertia(fn (Assert $page) => $page->component('roles/index')->has('roles.data', 1));
 
-        $this->delete(route('roles.destroy', $role))->assertRedirect(route('roles.index'));
+        $this->from(route('roles.index'))
+            ->delete(route('roles.destroy', $role))
+            ->assertRedirect(route('roles.index'));
         $this->assertModelMissing($role);
     }
 

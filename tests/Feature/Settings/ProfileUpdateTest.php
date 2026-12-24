@@ -5,7 +5,6 @@ namespace Tests\Feature\Settings;
 use App\Models\User;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -122,7 +121,7 @@ class ProfileUpdateTest extends TestCase
         $input = ['name' => $user->name, 'email' => $user->email];
 
         $this->actingAs($user)
-            ->patch(route('profile.update'), [...$input, 'avatar' => UploadedFile::fake()->image('me.png')])
+            ->patch(route('profile.update'), [...$input, 'avatar' => $this->fakeImage('me.png')])
             ->assertSessionHasNoErrors();
         Storage::disk('public')->assertExists($user->refresh()->avatar);
 

@@ -125,7 +125,8 @@ class UserController extends Controller
 
         $this->toast('User deleted.');
 
-        return to_route('users.index');
+        // Back to the list with its filters still applied.
+        return back(fallback: route('users.index'));
     }
 
     /**
