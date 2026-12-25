@@ -38,9 +38,15 @@ jobs:
           composer install --no-interaction --prefer-dist
           npm ci
 
-      # The TypeScript check needs the generated routes.
+      # The TypeScript check needs the generated routes, and Wayfinder reads the
+      # types of route parameters from the database.
       - name: Generate routes
-        run: php artisan wayfinder:generate --with-form
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          touch database/database.sqlite
+          php artisan migrate --force
+          php artisan wayfinder:generate --with-form
 
       - name: Check code
         run: |

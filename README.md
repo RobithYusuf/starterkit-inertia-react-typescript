@@ -178,7 +178,7 @@ npm run format        # Prettier
 npm run types         # TypeScript
 ```
 
-Tipe route untuk TypeScript dibuat otomatis oleh Vite. Tanpa Vite, jalankan `php artisan wayfinder:generate --with-form`.
+Tipe route untuk TypeScript dibuat otomatis oleh Vite. Tanpa Vite, jalankan `php artisan wayfinder:generate --with-form`. Jalankan migrasi lebih dulu, karena tipe parameter route dibaca dari database.
 
 ## 🚢 Production
 
